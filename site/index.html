@@ -101,7 +101,7 @@ svg{direction:ltr}
       <div class="sigil" aria-hidden="true"></div>
       <div>
         <h1>رصدخانه بازارها</h1>
-        <div class="sub">طلا، نقره، دلار، نفت، کریپتو، سهام و مسکن آمریکا · روند، کف و سقف در سه افق زمانی</div>
+        <div class="sub">طلا، نقره، دلار، نفت، کریپتو، سهام و مسکن آمریکا، دلار آزاد ایران · روند، کف و سقف در سه افق زمانی</div>
       </div>
     </div>
     <div class="status">
@@ -220,12 +220,13 @@ svg{direction:ltr}
 
   <div class="foot">
     <div>منبع: Yahoo Finance (قیمت‌ها) و FRED بانک فدرال رزرو سنت‌لوئیس (نرخ بهره، تورم، مسکن)، که مستقیم و رایگان خوانده می‌شوند. همه داده‌ها هر ساعت یک بار به‌طور خودکار تازه می‌شوند.</div>
+    <div>دلار آزاد ایران: نرخ بازار آزاد تهران به تومان (هر تومان ۱۰ ریال)، برگرفته از TGJU از طریق فایل‌های عمومی iran-market؛ قیمت لحظه‌ای هر ۳۰ دقیقه و تاریخچه روزانه از سال ۲۰۱۱. زیر نام بازار، آخرین نرخ فروش بن‌بست هم برای مقایسه آمده است (آرشیو عمومی بن‌بست حدود یک روز عقب‌تر است). نرخ رسمی بانک مرکزی نیست.</div>
     <div>کف و سقف‌ها از نقاط چرخش واقعی قیمت (سقف و کف‌های محلی) و خوشه‌بندی آن‌ها به‌دست آمده‌اند و عدد کنار هر سطح تعداد دفعات واکنش قیمت به آن است. این صفحه ابزار تحلیل است و توصیه خرید یا فروش نیست.</div>
   </div>
 </div>
 
 <script src="signal-engine.js"></script>
-<script src="performance.js?v=direct1"></script>
+<script src="performance.js?v=irr1"></script>
 <script>
 (() => {
 "use strict";
@@ -242,7 +243,10 @@ const ASSETS = [
   {id:"spx", sym:"^GSPC", fa:"S&P 500", unit:"واحد"},
   {id:"ndx", sym:"^IXIC", fa:"نزدک", unit:"واحد"},
   {id:"tnx", sym:"^TNX", fa:"بازده اوراق ۱۰ ساله", unit:"درصد"},
+  {id:"irr", fa:"دلار آزاد ایران", unit:"تومان · بازار آزاد", local:true},
 ];
+const YA = ASSETS.filter(a=>a.sym);              // markets read from Yahoo
+const shown = a => !a.local || !!S.daily[a.id];  // a local market is listed only where its data exists
 const BYID = Object.fromEntries(ASSETS.map(a=>[a.id,a]));
 const HZ = {short:"کوتاه‌مدت", medium:"میان‌مدت", long:"بلندمدت"};
 const HZ_DESC = {short:"چند روز تا چند هفته · نمودار روزانه ۴ ماه اخیر", medium:"چند هفته تا چند ماه · نمودار روزانه یک سال", long:"چند ماه تا چند سال · نمودار هفتگی ۵ سال"};
@@ -320,7 +324,7 @@ function rel(ms){ const m=Math.round((Date.now()-ms)/60000); if(m<1)return "هم
 /* ---------- loading ---------- */
 let mcp=null;
 const batches = {
-  daily: {stale:HOUR, calls: ASSETS.map(a=>({provider:"finance-yahoo-com",capability:"equities/history",options:{symbol:a.sym,interval:"1d",range:"1y"}}))},
+  daily: {stale:HOUR, calls: YA.map(a=>({provider:"finance-yahoo-com",capability:"equities/history",options:{symbol:a.sym,interval:"1d",range:"1y"}}))},
   house: {stale:DAY, calls: [
     {provider:"fred-stlouisfed-org",capability:"economic-data/series_observations",options:{series_id:"CSUSHPINSA",observation_start:"2004-01-01",limit:1000}},
     {provider:"fred-stlouisfed-org",capability:"economic-data/series_observations",options:{series_id:"MORTGAGE30US",observation_start:"2004-01-01",frequency:"m",limit:1000}},
@@ -330,7 +334,7 @@ function results(payload){
   let p=payload; if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){return null}}
   return p?.data?.alexandria || p?.alexandria || null;
 }
-const SYM2ID = Object.fromEntries(ASSETS.map(a=>[a.sym,a.id]));
+const SYM2ID = Object.fromEntries(YA.map(a=>[a.sym,a.id]));
 const FRED2ID = {CSUSHPINSA:"hpi", MORTGAGE30US:"mort", HOUST:"starts", DFF:"ff", DGS2:"y2", CPIAUCSL:"cpi", CP0000EZ19M086NEST:"ezcpi", FPCPITOTLZGWLD:"wcpi", T5YIFR:"be"};
 const FREDKEYS = {house:["hpi","mort","starts"], macro:["ff","y2","cpi","ezcpi","wcpi","be"]};
 const fredCall=(id,start,freq)=>({provider:"fred-stlouisfed-org",capability:"economic-data/series_observations",options:Object.assign({series_id:id,observation_start:start,limit:1000},freq?{frequency:freq}:{})});
@@ -347,7 +351,7 @@ async function slices(name, requestId){
   const B=batches[name], rows=[];
   if(FREDKEYS[name]){ rows.push(...await bash(requestId, `jq -c '[.data.alexandria[] | select(.data.observations) | {s:.data.series_id, o:(.data.observations|map([.date,.value]))}]' response.json`, B)); }
   else { const per = 3;
-    for(let i=0;i<ASSETS.length;i+=per){ const syms=JSON.stringify(ASSETS.slice(i,i+per).map(a=>a.sym));
+    for(let i=0;i<YA.length;i+=per){ const syms=JSON.stringify(YA.slice(i,i+per).map(a=>a.sym));
       rows.push(...await bash(requestId, `jq -c '[.data.alexandria[] | select(.data.bars) | select(.data.symbol as $s | ${syms} | index($s)) | {s:.data.symbol, b:(.data.bars|map([.date,.high,.low,.close]))}]' response.json`, B));
       render(); } }
   return rows;
@@ -370,14 +374,14 @@ async function runBatch(name, force){
       else store(name, SYM2ID[it.data.symbol], bars(it.data.bars)); });
   }
   S.stamps[name]= res.cache?.storedAt || Date.now();
-  const keys = FREDKEYS[name] || ASSETS.map(a=>a.id);
+  const keys = FREDKEYS[name] || YA.map(a=>a.id);
   keys.forEach(k=>{ const have = S[name][k]; if(have) delete S.errs[name+":"+k]; else S.errs[name+":"+k]="بدون داده"; });
 }
 const HIST_START="2006-11-01";
 const dayStr = n => new Date(n*864e5).toISOString().slice(0,10);
 async function loadHist(){
   const B={stale:WEEK};
-  for(let g=0;g<ASSETS.length;g+=3){ const grp=ASSETS.slice(g,g+3);
+  for(let g=0;g<YA.length;g+=3){ const grp=YA.slice(g,g+3);
     const input={calls:grp.map(a=>({provider:"finance-yahoo-com",capability:"equities/history",options:{symbol:a.sym,interval:"1d",start:HIST_START}})), objective:OBJ};
     const fetchIt = refresh => mcp.callTool(SERVER, TOOL, input, {cache:{staleTime:WEEK, gcTime:WEEK, refresh}});
     let res=await fetchIt(false), p=parsed(res.payload);
@@ -535,7 +539,7 @@ function renderPlan(TR,mst){
 const VERD=['<span class="pill p-down">ضعیف</span>','<span class="pill p-flat">متوسط</span>','<span class="pill p-up">معتبر</span>'];
 const sigPill=g=> !g.verdict ? '<span class="pill p-flat">بدون سیگنال معتبر</span>' : `<span class="pill ${g.state?"p-up":"p-down"}" style="${g.verdict?"":"opacity:.55"}">${g.state?"خرید":"فروش"}</span>`;
 function renderSignals(){
-  const TR=ASSETS.filter(a=>a.id!=="tnx"); const all=[]; const G={}; const mst=macroState();
+  const TR=ASSETS.filter(a=>a.id!=="tnx"&&shown(a)); const all=[]; const G={}; const mst=macroState();
   TR.forEach(a=>{G[a.id]={}; ["short","medium","long"].forEach(h=>{const g=signal(a.id,h); G[a.id][h]=g; if(g) all.push(g);});});
   if(!all.length){ $("fresh").innerHTML=`<div class="skel">${S.errs.hist? "تاریخچه ۲۰ ساله نرسید؛ «تازه‌سازی داده» را بزنید." : "سیگنال‌ها پس از رسیدن تاریخچه ۲۰ ساله محاسبه می‌شوند…"}</div>`; $("sigmx").innerHTML=""; $("btest").innerHTML=""; return; }
   const fresh=all.filter(g=>g.fresh && g.verdict).sort((x,y)=>x.since<y.since?1:-1), near=all.filter(g=>g.near&&!g.fresh && g.verdict);
@@ -573,7 +577,7 @@ function regimeStats(id,reg,lag){
 }
 const FEDL=["کاهش نرخ","ثبات نرخ","افزایش نرخ"], INFL=["تورم رو به کاهش","تورم ثابت","تورم رو به افزایش"];
 function regimeTable(el,reg,lag,labels,cur){
-  const TR=ASSETS.filter(a=>a.id!=="tnx"); const rows=TR.map(a=>[a,regimeStats(a.id,reg,lag)]).filter(x=>x[1]);
+  const TR=ASSETS.filter(a=>a.id!=="tnx"&&shown(a)); const rows=TR.map(a=>[a,regimeStats(a.id,reg,lag)]).filter(x=>x[1]);
   if(!rows.length){ $(el).innerHTML="<tr><td class='skel'>در انتظار داده نرخ بهره، تورم و تاریخچه ۲۰ ساله…</td></tr>"; return; }
   $(el).innerHTML=`<thead><tr><th class="rowh">بازار</th>${labels.map((l,i)=>`<th class="${i===cur?"cur":""}">${l}</th>`).join("")}<th>همه دوره‌ها</th></tr></thead><tbody>`+rows.map(([a,r])=>`<tr><td class="rowh">${a.fa}</td>${r.cols.map((c,i)=>`<td class="${i===cur?"cur":""}" style="background:${c.avg==null?"transparent":heatColor(Math.max(-1,Math.min(1,c.avg/(a.crypto?40:10))))}">${c.avg==null?"—":(c.avg>0?"+":"")+c.avg.toFixed(1)}<div style="font-size:10px;opacity:.75">${c.avg==null?"":Math.round(c.win)+"% · "+c.n+" ماه"}</div></td>`).join("")}<td>${(r.base>0?"+":"")+r.base.toFixed(1)}</td></tr>`).join("")+"</tbody>";
 }
@@ -596,7 +600,7 @@ function macroWind(id,st){ if(!st.fedNow||!st.infNow) return null;
   const x=a.cols[rf], y=b.cols[ri]; if(x.avg==null||y.avg==null||x.n<12||y.n<12) return null;
   const up=(x.avg>a.base)+(y.avg>b.base); return {w: up===2?1: up===0?-1:0, fed:x.avg, inf:y.avg, base:a.base, lf:lf.L, li:li.L}; }
 function renderLags(st){
-  const TR=ASSETS.filter(a=>a.id!=="tnx"); if(!st.ffm||!st.cpiY){ $("lagtab").innerHTML="<tr><td class='skel'>در انتظار داده نرخ بهره و تورم…</td></tr>"; return; }
+  const TR=ASSETS.filter(a=>a.id!=="tnx"&&shown(a)); if(!st.ffm||!st.cpiY){ $("lagtab").innerHTML="<tr><td class='skel'>در انتظار داده نرخ بهره و تورم…</td></tr>"; return; }
   const fch=changeMap(st.ffm), ich=changeMap(st.cpiY);
   const say=(b,what)=> !b? "—" : Math.abs(b.c)<0.15? '<span class="muted">رابطه معنادار نیست</span>' : `${b.L===0?"بدون تأخیر":"حدود "+b.L+" ماه بعد"}: افزایش ${what} با ${b.c<0?"افت":"رشد"} بازار همراه بوده`;
   const rows=TR.map(a=>[a,bestLag(a.id,fch,0,"f"),bestLag(a.id,ich,1,"i")]).filter(r=>r[1]||r[2]);
@@ -663,7 +667,7 @@ function renderSummary(){
     const A={short:analyze(a.id,"short"),medium:analyze(a.id,"medium"),long:analyze(a.id,"long")};
     const M=A.medium||A.short; const p=d[d.length-1].c;
     return `<tr class="row ${S.asset===a.id?"sel":""}" tabindex="0" data-id="${a.id}">
-      <td class="name">${a.fa}<div class="sub" style="font-weight:400">${a.unit}</div></td>
+      <td class="name">${a.fa}<div class="sub" style="font-weight:400">${a.unit}</div>${a.id==="irr"&&S.bonbast? `<div class="sub" style="font-weight:400">بن‌بست <span class="num">${S.bonbast.d.slice(5)}</span>: ${fmt(S.bonbast.sell)}</div>`:""}</td>
       <td>${quoteDisplay(a.id,p,d.at(-1).d)}</td><td>${pct(chg(d,1))}</td><td>${pct(chg(d,a.crypto?7:5))}</td><td>${pct(chg(d,a.crypto?30:21))}</td>
       <td>${A.short?trendPill(A.short.score):"—"}</td><td>${A.medium?trendPill(A.medium.score):"—"}</td><td>${A.long?trendPill(A.long.score):'<span class="muted">…</span>'}</td>
       <td>${M&&M.sup[0]?fmt(M.sup[0].level):"—"}</td><td>${M&&M.res[0]?fmt(M.res[0].level):"—"}</td></tr>`;
@@ -697,7 +701,7 @@ function svgChart(A){
   return `<svg viewBox="0 0 ${W} ${H}" dir="ltr" role="img" aria-label="نمودار قیمت با کف و سقف">${g}</svg>`;
 }
 function renderDetail(){
-  $("a-tabs").innerHTML=ASSETS.map(a=>`<button class="tab" type="button" data-id="${a.id}" aria-pressed="${S.asset===a.id}">${a.fa}</button>`).join("");
+  $("a-tabs").innerHTML=ASSETS.filter(shown).map(a=>`<button class="tab" type="button" data-id="${a.id}" aria-pressed="${S.asset===a.id}">${a.fa}</button>`).join("");
   $("a-tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.asset=b.dataset.id;render();});
   $("h-tabs").querySelectorAll("button").forEach(b=>{b.setAttribute("aria-pressed",S.hz===b.dataset.h);b.onclick=()=>{S.hz=b.dataset.h;render();};});
   const a=BYID[S.asset]; $("d-title").textContent=`${a.fa} · ${HZ[S.hz]}`;
@@ -833,7 +837,7 @@ async function loadStatic(){
     const r=await fetch("data.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) throw new Error("HTTP "+r.status); const j=await r.json();
     for(const a of ASSETS){ const x=j.assets&&j.assets[a.id]; if(!x){ S.errs["daily:"+a.id]="بدون داده"; continue; }
       const h=[]; for(let i=0;i+1<x.hist.length;i+=2) h.push({d:dayStr(x.hist[i]),c:x.hist[i+1]}); S.hist[a.id]=h;
-      S.daily[a.id]=x.daily.map(b=>({d:b[0],o:b[3],h:b[1],l:b[2],c:b[3]})); delete S.errs["daily:"+a.id]; }
+      S.daily[a.id]=x.daily.map(b=>({d:b[0],o:b[3],h:b[1],l:b[2],c:b[3]})); if(a.id==="irr") S.bonbast=x.bonbast||null; delete S.errs["daily:"+a.id]; }
     for(const name of ["house","macro"]) for(const k of FREDKEYS[name]){ const o=j.fred&&j.fred[k]; if(o) { S[name][k]=o.map(v=>({d:v[0],v:v[1]})); delete S.errs[name+":"+k]; } else S.errs[name+":"+k]="بدون داده"; }
     renderLedger(j.ledger);
     memo.clear(); planMemo.clear(); fwdMemo.clear(); lagMemo.clear();

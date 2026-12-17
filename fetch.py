@@ -17,6 +17,9 @@ FRED = {"hpi": ("CSUSHPINSA", "2004-01-01", False), "mort": ("MORTGAGE30US", "20
         "ezcpi": ("CP0000EZ19M086NEST", "2005-01-01", False), "wcpi": ("FPCPITOTLZGWLD", "2000-01-01", False),
         "be": ("T5YIFR", "2005-01-01", True)}
 START = 1162339200  # 2006-11-01
+# Free-market US dollar in Iran, in toman (1 toman = 10 rials): public JSON files built from TGJU, two mirrors
+IRAN = ["https://raw.githubusercontent.com/iran-market/iran-market.github.io/main/data/",
+        "https://raw.githubusercontent.com/hidevs/tabloo/main/data/"]
 
 
 def get(url, tries=2):
@@ -77,6 +80,52 @@ def stooq(sym):
 
 def fred_price(sid):
     return pack([(daynum(d), v, v, v) for d, v in fred(sid, "2006-11-01", False)])
+
+
+def iran_usd():
+    """Daily candles since 2011 plus the latest 30-minute reading; the fresher mirror wins."""
+    best, errs = None, []
+    for base in IRAN:
+        try:
+            rows = {}
+            for c in json.loads(get(base + "history/USD_IRR_FREE.json", tries=1))["data"]:
+                if c.get("close") and c["close"] > 0:
+                    d = daynum(c["t_tehran"][:10])
+                    rows[d] = (d, c.get("high") or c["close"], c.get("low") or c["close"], c["close"])
+            stamp = max(rows) * 86400
+            try:
+                now = next(x for x in json.loads(get(base + "popular.json", tries=1))["data"] if x["symbol"] == "USD_IRR_FREE")
+                if now.get("price") and not now.get("stale"):
+                    d, p = daynum(now["timestamp_tehran"][:10]), now["price"]
+                    o = rows.get(d, (d, p, p, p))
+                    rows[d] = (d, max(o[1], p), min(o[2], p), p)
+                    stamp = calendar.timegm(time.strptime(now["timestamp"][:19], "%Y-%m-%dT%H:%M:%S"))
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"latest: {e!r}"[:100])
+            if best is None or stamp > best[0]:
+                best = (stamp, pack([rows[k] for k in sorted(rows)]))
+                best[1]["asof"] = stamp
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"{base[34:60]}: {e!r}"[:140])
+    if best is None:
+        raise RuntimeError(" | ".join(errs))
+    return best[1]
+
+
+def bonbast():
+    """Latest daily Bonbast reading (toman) from the public archive, as a cross-check; it runs about a day behind."""
+    base = "https://raw.githubusercontent.com/SamadiPour/rial-exchange-rates-archive/main/gregorian/"
+    now = time.gmtime()
+    for y, m in ((now.tm_year, now.tm_mon), (now.tm_year - (now.tm_mon == 1), (now.tm_mon - 2) % 12 + 1)):
+        try:
+            j = json.loads(get(f"{base}{y}/{m:02d}/full", tries=1))
+            days = sorted(d for d in j if j[d].get("usd", {}).get("sell"))
+            if days:
+                u = j[days[-1]]["usd"]
+                return {"d": days[-1].replace("/", "-"), "sell": u["sell"], "buy": u.get("buy")}
+        except Exception:  # noqa: BLE001
+            pass
+    return None
 
 
 def asset(key, sym):
@@ -144,6 +193,16 @@ def main():
             if key in prev.get("assets", {}):
                 data["assets"][key] = prev["assets"][key]
         time.sleep(1)
+    try:
+        data["assets"]["irr"] = iran_usd()
+        data["assets"]["irr"]["bonbast"] = bonbast()
+        data["assets"]["irr"]["source"] = "tgju"
+        print("ok irr asof", time.strftime("%F %T", time.gmtime(data["assets"]["irr"]["asof"])), flush=True)
+    except Exception as e:  # noqa: BLE001
+        data["errors"].append(f"irr: {e}")
+        print("FAIL irr", repr(e), flush=True)
+        if "irr" in prev.get("assets", {}):
+            data["assets"]["irr"] = prev["assets"]["irr"]
     for key, (sid, start, monthly) in FRED.items():
         try:
             data["fred"][key] = fred(sid, start, monthly)

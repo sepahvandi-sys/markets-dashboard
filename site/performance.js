@@ -1,4 +1,4 @@
-const marketNames={gold:"طلا",silver:"نقره",dxy:"شاخص دلار",oil:"برنت",btc:"بیت‌کوین",eth:"اتریوم",spx:"S&P 500",ndx:"نزدک"};
+const marketNames={gold:"طلا",silver:"نقره",dxy:"شاخص دلار",oil:"برنت",btc:"بیت‌کوین",eth:"اتریوم",spx:"S&P 500",ndx:"نزدک",irr:"دلار آزاد ایران"};
 const horizonNames={short:"کوتاه‌مدت",medium:"میان‌مدت",long:"بلندمدت"};
 const sideNames={buy:"خرید",sell:"خروج",neutral:"نقد / بدون سیگنال معتبر"};
 function renderLedger(ledger){
@@ -32,6 +32,13 @@ function checkedQuote(price,time,source){
   return {price,time,source};
 }
 async function marketQuote(id){
+  if(id==="irr"){
+    // Tehran free-market dollar in toman, from the same public TGJU-based file the hourly job reads.
+    const j=await quoteJSON("https://raw.githubusercontent.com/iran-market/iran-market.github.io/main/data/popular.json?t="+Date.now());
+    const q=j.data.find(x=>x.symbol==="USD_IRR_FREE");
+    if(!q||q.stale)throw Error("No fresh quote");
+    return checkedQuote(q.price,Date.parse(q.timestamp),"TGJU · بازار آزاد");
+  }
   if(id==="btc"||id==="eth"){
     try{
       const pair=id==="btc"?"BTC-USD":"ETH-USD";
