@@ -1,4 +1,4 @@
-const marketNames={gold:"طلا",silver:"نقره",dxy:"شاخص دلار",oil:"برنت",btc:"بیت‌کوین",eth:"اتریوم",spx:"S&P 500",ndx:"نزدک",irr:"دلار آزاد ایران"};
+const marketNames={gold:"طلا",silver:"نقره",dxy:"شاخص دلار",oil:"برنت",btc:"بیت‌کوین",eth:"اتریوم",irr:"دلار آزاد ایران",tse:"بورس ایران"};
 const horizonNames={short:"کوتاه‌مدت",medium:"میان‌مدت",long:"بلندمدت"};
 const sideNames={buy:"خرید",sell:"خروج",neutral:"نقد / بدون سیگنال معتبر"};
 function renderLedger(ledger){
@@ -19,7 +19,7 @@ function renderLedger(ledger){
 }
 const liveQuotes=new Map();
 const quoteErrors=new Set();
-const quoteSymbols={gold:"COMEX:GC1!",silver:"COMEX:SI1!",dxy:"TVC:DXY",oil:"ICEEUR:BRN1!",spx:"SP:SPX",ndx:"NASDAQ:IXIC",tnx:"TVC:US10Y",btc:"COINBASE:BTCUSD",eth:"COINBASE:ETHUSD"};
+const quoteSymbols={gold:"COMEX:GC1!",silver:"COMEX:SI1!",dxy:"TVC:DXY",oil:"ICEEUR:BRN1!",tnx:"TVC:US10Y",btc:"COINBASE:BTCUSD",eth:"COINBASE:ETHUSD"};
 const quoteNumber=new Intl.NumberFormat("en-US",{maximumSignificantDigits:7});
 const quoteTime=new Intl.DateTimeFormat("fa-IR",{timeZone:"Asia/Tehran",dateStyle:"short",timeStyle:"short"});
 async function quoteJSON(url){

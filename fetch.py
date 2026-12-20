@@ -4,15 +4,13 @@ import calendar, csv, io, json, os, sys, time, urllib.parse, urllib.request
 
 UA = {"User-Agent": "markets-dashboard/1.0 (personal GitHub Pages dashboard; hourly refresh)", "Accept": "*/*"}
 ASSETS = {"gold": "GC=F", "silver": "SI=F", "dxy": "DX-Y.NYB", "oil": "BZ=F", "btc": "BTC-USD",
-          "eth": "ETH-USD", "spx": "^GSPC", "ndx": "^IXIC", "tnx": "^TNX"}
+          "eth": "ETH-USD", "tnx": "^TNX"}
 # public fallbacks when Yahoo refuses the runner: Stooq daily CSV, then a FRED daily series (close only)
 STOOQ = {"gold": "xauusd", "silver": "xagusd", "dxy": "dx.f", "oil": "cb.f", "btc": "btcusd", "eth": "ethusd",
-         "spx": "^spx", "ndx": "^ndq", "tnx": "10usy.b"}
-FRED_ALT = {"dxy": "DTWEXBGS", "oil": "DCOILBRENTEU", "btc": "CBBTCUSD", "eth": "CBETHUSD", "spx": "SP500",
-            "ndx": "NASDAQCOM", "tnx": "DGS10"}
+         "tnx": "10usy.b"}
+FRED_ALT = {"dxy": "DTWEXBGS", "oil": "DCOILBRENTEU", "btc": "CBBTCUSD", "eth": "CBETHUSD", "tnx": "DGS10"}
 # key: (series id, start date, monthly average?)
-FRED = {"hpi": ("CSUSHPINSA", "2004-01-01", False), "mort": ("MORTGAGE30US", "2004-01-01", True),
-        "starts": ("HOUST", "2015-01-01", False), "ff": ("DFF", "2005-01-01", True),
+FRED = {"ff": ("DFF", "2005-01-01", True),
         "y2": ("DGS2", "2005-01-01", True), "cpi": ("CPIAUCSL", "2005-01-01", False),
         "ezcpi": ("CP0000EZ19M086NEST", "2005-01-01", False), "wcpi": ("FPCPITOTLZGWLD", "2000-01-01", False),
         "be": ("T5YIFR", "2005-01-01", True)}
@@ -128,6 +126,52 @@ def bonbast():
     return None
 
 
+def tehran_index(prev):
+    """Tehran Stock Exchange overall index (TEDPIX), daily, in index points.
+
+    The exchange's own site does not answer GitHub's servers, so the series is stitched from two public copies:
+    a full archive from 2008 (Farmaanaa on Hugging Face, read once and then carried over from the previous run)
+    and the priceto.day API for the recent years.
+    """
+    rows, errs = {}, []
+    old = prev.get("assets", {}).get("tse") or {}
+    h = old.get("hist") or []
+    for i in range(0, len(h) - 1, 2):
+        rows[h[i]] = (h[i], h[i + 1], h[i + 1], h[i + 1])
+    for d, hi, lo, c in old.get("daily") or []:
+        rows[daynum(d)] = (daynum(d), hi, lo, c)
+    if len(rows) < 3000:
+        try:
+            base = "https://datasets-server.huggingface.co/rows?dataset=Farmaanaa/iran_tedpix_stock_index_daily&config=mart&split=train"
+            off, total = 0, 1
+            while off < total:
+                j = json.loads(get(f"{base}&offset={off}&length=100"))
+                total = j["num_rows_total"]
+                for x in j["rows"]:
+                    r = x["row"]
+                    if r.get("close") and r["close"] > 0:
+                        d = daynum(r["date_greg"][:10])
+                        rows[d] = (d, r.get("high") or r["close"], r.get("low") or r["close"], r["close"])
+                off += 100
+                time.sleep(0.2)
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"archive: {e!r}"[:140])
+    try:
+        j = json.loads(get(f"https://api.priceto.day/v1/history/points/tedpix?from=2023-01-01&to={time.strftime('%Y-%m-%d', time.gmtime(time.time() + 86400))}"))
+        for x in j["result"]:
+            if x.get("price") and x["price"] > 0:
+                d = daynum(x["time"][:10])
+                rows[d] = (d, max(x.get("high") or x["price"], x["price"]), min(x.get("low") or x["price"], x["price"]), x["price"])
+    except Exception as e:  # noqa: BLE001
+        errs.append(f"recent: {e!r}"[:140])
+    if len(rows) < 200:
+        raise RuntimeError(" | ".join(errs) or "no data")
+    out = pack([rows[k] for k in sorted(rows)])
+    out["asof"] = max(rows) * 86400
+    out["notes"] = errs
+    return out
+
+
 def asset(key, sym):
     errs = []
     for name, fn in (("yahoo", lambda: yahoo(sym)), ("stooq", lambda: stooq(STOOQ[key])),
@@ -203,6 +247,16 @@ def main():
         print("FAIL irr", repr(e), flush=True)
         if "irr" in prev.get("assets", {}):
             data["assets"]["irr"] = prev["assets"]["irr"]
+    try:
+        data["assets"]["tse"] = tehran_index(prev)
+        age = (time.time() - data["assets"]["tse"]["asof"]) / 86400
+        if age < 8:  # only a fresh series is tracked in the performance ledger
+            data["assets"]["tse"]["source"] = "tedpix"
+        print("ok tse last bar", time.strftime("%F", time.gmtime(data["assets"]["tse"]["asof"])), f"({age:.0f} days old)",
+              "bars", len(data["assets"]["tse"]["hist"]) // 2, data["assets"]["tse"]["notes"], flush=True)
+    except Exception as e:  # noqa: BLE001
+        data["errors"].append(f"tse: {e}")
+        print("FAIL tse", repr(e), flush=True)
     for key, (sid, start, monthly) in FRED.items():
         try:
             data["fred"][key] = fred(sid, start, monthly)

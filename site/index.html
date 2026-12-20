@@ -101,7 +101,7 @@ svg{direction:ltr}
       <div class="sigil" aria-hidden="true"></div>
       <div>
         <h1>رصدخانه بازارها</h1>
-        <div class="sub">طلا، نقره، دلار، نفت، کریپتو، سهام و مسکن آمریکا، دلار آزاد ایران · روند، کف و سقف در سه افق زمانی</div>
+        <div class="sub">طلا، نقره، دلار، نفت، کریپتو، دلار آزاد و بورس ایران · روند، کف و سقف در سه افق زمانی</div>
       </div>
     </div>
     <div class="status">
@@ -210,28 +210,22 @@ svg{direction:ltr}
     </div>
   </section>
 
-  <section id="s-house">
-    <div class="sec-head"><h2>مسکن آمریکا</h2><span class="sub">داده ماهانه و هفتگی FRED؛ با تأخیر انتشار ۱ تا ۲ ماه</span></div>
-    <div class="grid3" id="house"></div>
-    <div class="chartbox"><div id="hchart" class="skel">نمودار مسکن پس از رسیدن داده نمایش داده می‌شود.</div>
-      <div class="legend"><span><i style="background:var(--gold)"></i>رشد سالانه قیمت مسکن Case-Shiller (٪)</span><span><i style="background:var(--ma2)"></i>نرخ وام مسکن ۳۰ ساله (٪)</span></div>
-    </div>
-  </section>
 
   <div class="foot">
-    <div>منبع: Yahoo Finance (قیمت‌ها) و FRED بانک فدرال رزرو سنت‌لوئیس (نرخ بهره، تورم، مسکن)، که مستقیم و رایگان خوانده می‌شوند. همه داده‌ها هر ساعت یک بار به‌طور خودکار تازه می‌شوند.</div>
+    <div>منبع: Yahoo Finance (قیمت‌ها) و FRED بانک فدرال رزرو سنت‌لوئیس (نرخ بهره و تورم)، که مستقیم و رایگان خوانده می‌شوند. همه داده‌ها هر ساعت یک بار به‌طور خودکار تازه می‌شوند.</div>
     <div>دلار آزاد ایران: نرخ بازار آزاد تهران به تومان (هر تومان ۱۰ ریال)، برگرفته از TGJU از طریق فایل‌های عمومی iran-market؛ قیمت لحظه‌ای هر ۳۰ دقیقه و تاریخچه روزانه از سال ۲۰۱۱. زیر نام بازار، آخرین نرخ فروش بن‌بست هم برای مقایسه آمده است (آرشیو عمومی بن‌بست حدود یک روز عقب‌تر است). نرخ رسمی بانک مرکزی نیست.</div>
+    <div>بورس ایران: شاخص کل بورس تهران (TEDPIX) به واحد، روزانه از سال ۲۰۰۸؛ آرشیو از مجموعه‌داده عمومی فرمانا و سال‌های اخیر از priceto.day. سایت رسمی بورس تهران به سرورهای خارج از ایران پاسخ نمی‌دهد، پس این شاخص ممکن است چند روز عقب باشد و تاریخ آخرین داده کنار آن نوشته می‌شود.</div>
     <div>کف و سقف‌ها از نقاط چرخش واقعی قیمت (سقف و کف‌های محلی) و خوشه‌بندی آن‌ها به‌دست آمده‌اند و عدد کنار هر سطح تعداد دفعات واکنش قیمت به آن است. این صفحه ابزار تحلیل است و توصیه خرید یا فروش نیست.</div>
   </div>
 </div>
 
 <script src="signal-engine.js"></script>
-<script src="performance.js?v=irr1"></script>
+<script src="performance.js?v=tse1"></script>
 <script>
 (() => {
 "use strict";
 const SERVER = "Firecrawl", TOOL = "alexandria_library_read";
-const OBJ = "Live market dashboard: trends and support/resistance for gold, silver, dollar, oil, crypto, US stocks and housing";
+const OBJ = "Live market dashboard: trends and support/resistance for gold, silver, dollar, oil, crypto, Iran free-market dollar and Tehran stock index";
 const HOUR = 3600e3, DAY = 24*HOUR, WEEK = 7*DAY;
 const ASSETS = [
   {id:"gold", sym:"GC=F", fa:"طلا", unit:"دلار/اونس"},
@@ -240,14 +234,16 @@ const ASSETS = [
   {id:"oil", sym:"BZ=F", fa:"نفت برنت", unit:"دلار/بشکه"},
   {id:"btc", sym:"BTC-USD", fa:"بیت‌کوین", unit:"دلار", crypto:true},
   {id:"eth", sym:"ETH-USD", fa:"اتریوم", unit:"دلار", crypto:true},
-  {id:"spx", sym:"^GSPC", fa:"S&P 500", unit:"واحد"},
-  {id:"ndx", sym:"^IXIC", fa:"نزدک", unit:"واحد"},
   {id:"tnx", sym:"^TNX", fa:"بازده اوراق ۱۰ ساله", unit:"درصد"},
   {id:"irr", fa:"دلار آزاد ایران", unit:"تومان · بازار آزاد", local:true},
+  {id:"tse", fa:"بورس ایران", unit:"شاخص کل بورس تهران · واحد", local:true},
 ];
 const YA = ASSETS.filter(a=>a.sym);              // markets read from Yahoo
 const shown = a => !a.local || !!S.daily[a.id];  // a local market is listed only where its data exists
 const BYID = Object.fromEntries(ASSETS.map(a=>[a.id,a]));
+// a market whose newest bar is more than a week old says so, because its trend and signals describe that older date
+function staleNote(id){ const b=S.daily[id]; if(!b||!b.length) return ""; const d=b[b.length-1].d, age=(Date.now()-Date.parse(d))/864e5;
+  return age>7? `<div class="sub" style="font-weight:400;color:var(--down)">آخرین داده <span class="num">${d}</span> است؛ منبع از آن روز تازه نشده</div>` : ""; }
 const HZ = {short:"کوتاه‌مدت", medium:"میان‌مدت", long:"بلندمدت"};
 const HZ_DESC = {short:"چند روز تا چند هفته · نمودار روزانه ۴ ماه اخیر", medium:"چند هفته تا چند ماه · نمودار روزانه یک سال", long:"چند ماه تا چند سال · نمودار هفتگی ۵ سال"};
 const S = {cyA:"gold", cyW:260, daily:{}, weekly:{}, hist:{}, full:{}, macro:{}, btH:"medium", ladA:"gold", house:{}, errs:{}, stamps:{}, asset:"gold", hz:"medium", corrW:60};
@@ -667,7 +663,7 @@ function renderSummary(){
     const A={short:analyze(a.id,"short"),medium:analyze(a.id,"medium"),long:analyze(a.id,"long")};
     const M=A.medium||A.short; const p=d[d.length-1].c;
     return `<tr class="row ${S.asset===a.id?"sel":""}" tabindex="0" data-id="${a.id}">
-      <td class="name">${a.fa}<div class="sub" style="font-weight:400">${a.unit}</div>${a.id==="irr"&&S.bonbast? `<div class="sub" style="font-weight:400">بن‌بست <span class="num">${S.bonbast.d.slice(5)}</span>: ${fmt(S.bonbast.sell)}</div>`:""}</td>
+      <td class="name">${a.fa}<div class="sub" style="font-weight:400">${a.unit}</div>${a.id==="irr"&&S.bonbast? `<div class="sub" style="font-weight:400">بن‌بست <span class="num">${S.bonbast.d.slice(5)}</span>: ${fmt(S.bonbast.sell)}</div>`:""}${staleNote(a.id)}</td>
       <td>${quoteDisplay(a.id,p,d.at(-1).d)}</td><td>${pct(chg(d,1))}</td><td>${pct(chg(d,a.crypto?7:5))}</td><td>${pct(chg(d,a.crypto?30:21))}</td>
       <td>${A.short?trendPill(A.short.score):"—"}</td><td>${A.medium?trendPill(A.medium.score):"—"}</td><td>${A.long?trendPill(A.long.score):'<span class="muted">…</span>'}</td>
       <td>${M&&M.sup[0]?fmt(M.sup[0].level):"—"}</td><td>${M&&M.res[0]?fmt(M.res[0].level):"—"}</td></tr>`;
@@ -745,7 +741,7 @@ function renderCorr(){
   $("corr").innerHTML=h+"</tbody>";
   $("c-tabs").querySelectorAll("button").forEach(b=>{b.setAttribute("aria-pressed",S.corrW==b.dataset.w);b.onclick=()=>{S.corrW=+b.dataset.w;renderCorr();};});
 }
-const PAIRS=[["dxy","gold","دلار ← طلا"],["dxy","btc","دلار ← بیت‌کوین"],["tnx","gold","بازده اوراق ← طلا"],["tnx","ndx","بازده اوراق ← نزدک"],["oil","tnx","نفت ← بازده اوراق"],["spx","btc","S&P ← بیت‌کوین"],["gold","silver","طلا ← نقره"],["btc","eth","بیت‌کوین ← اتریوم"],["silver","gold","نقره ← طلا"]];
+const PAIRS=[["dxy","gold","دلار ← طلا"],["dxy","btc","دلار ← بیت‌کوین"],["tnx","gold","بازده اوراق ← طلا"],["irr","tse","دلار آزاد ← بورس ایران"],["oil","tnx","نفت ← بازده اوراق"],["gold","irr","طلای جهانی ← دلار آزاد ایران"],["gold","silver","طلا ← نقره"],["btc","eth","بیت‌کوین ← اتریوم"],["silver","gold","نقره ← طلا"]];
 function renderLeadLag(){
   const rows=PAIRS.map(([a,b,lab])=>{const A=weeklyReturns(a),B=weeklyReturns(b);if(!A||!B)return null;
     const ks=[...A.keys()].filter(k=>B.has(k)).sort().slice(-260); const xa=ks.map(k=>A.get(k)),xb=ks.map(k=>B.get(k));
@@ -774,13 +770,13 @@ function renderSeason(){
 const RATIOS=[
   ["gold","silver","نسبت طلا به نقره","بالا یعنی نقره نسبت به طلا ارزان است؛ برگشت از سقف تاریخی معمولاً به نفع نقره بوده."],
   ["gold","oil","نسبت طلا به نفت","بالا یعنی نفت نسبت به طلا ارزان است یا بازار در حالت ترس و رکود است."],
-  ["spx","gold","نسبت S&P به طلا","صعودی یعنی ریسک‌پذیری و برتری سهام؛ نزولی یعنی فرار به دارایی امن."],
+  ["tse","irr","بورس ایران به دلار آزاد","شاخص کل تقسیم بر نرخ دلار، یعنی ارزش دلاری بورس. نزدیک کف یعنی سهام نسبت به دلار ارزان است و نزدیک سقف یعنی گران."],
   ["btc","gold","نسبت بیت‌کوین به طلا","صعودی یعنی بازار، طلای دیجیتال را به طلای فیزیکی ترجیح می‌دهد."],
 ];
 function spark(vals){const W=240,H=44,lo=Math.min(...vals),hi=Math.max(...vals);const p=vals.map((v,i)=>`${i?"L":"M"}${(W*i/(vals.length-1)).toFixed(1)},${(H-2-(H-4)*(v-lo)/((hi-lo)||1)).toFixed(1)}`).join("");
   return `<svg viewBox="0 0 ${W} ${H}" dir="ltr" aria-hidden="true"><path d="${p}" fill="none" stroke="var(--gold)" stroke-width="1.5"/></svg>`;}
 function renderRatios(){
-  $("ratios").innerHTML=RATIOS.map(([a,b,lab,note])=>{const A=S.weekly[a],B=S.weekly[b];
+  $("ratios").innerHTML=RATIOS.filter(([a,b])=>shown(BYID[a])&&shown(BYID[b])).map(([a,b,lab,note])=>{const A=S.weekly[a],B=S.weekly[b];
     if(!A||!B)return `<div class="card ratio"><h3>${lab}</h3><div class="skel">در انتظار داده…</div></div>`;
     const mb=new Map(B.map(x=>[weekKey(x.d),x.c]));const ser=A.map(x=>({k:weekKey(x.d),v:mb.has(weekKey(x.d))?x.c/mb.get(weekKey(x.d)):null})).filter(x=>x.v&&isFinite(x.v));
     const vals=ser.map(x=>x.v); const cur=vals[vals.length-1]; const pr=vals.filter(v=>v<=cur).length/vals.length*100;
@@ -790,45 +786,7 @@ function renderRatios(){
       ${spark(vals)}<div class="kv"><span>صدک در ۱۰ سال</span><span class="num">${Math.round(pr)}</span></div><div class="sub">${note}</div></div>`;}).join("");
 }
 
-/* ---------- housing ---------- */
-function yoy(arr,lag=12){return arr.slice(lag).map((x,i)=>({d:x.d,v:(x.v/arr[i].v-1)*100}));}
-function renderHouse(){
-  const hpi=S.house.hpi, mort=S.house.mort, st=S.house.starts;
-  if(!hpi||!mort){ $("house").innerHTML=`<div class="card"><div class="skel">${S.errs["house:hpi"]?"داده مسکن نرسید":"در انتظار داده FRED…"}</div></div>`; return; }
-  const hy=yoy(hpi); const last=hy[hy.length-1], prev=hy[hy.length-4];
-  const ml=mort[mort.length-1], m12=mort[mort.length-13];
-  const sy=st? yoy(st):null;
-  // lag between mortgage-rate change and house-price growth, in months
-  const mm=new Map(mort.map(x=>[x.d.slice(0,7),x.v])); const dm=[];const ks=[...mm.keys()].sort();
-  for(let i=12;i<ks.length;i++)dm.push({k:ks[i],v:mm.get(ks[i])-mm.get(ks[i-12])});
-  const hm=new Map(hy.map(x=>[x.d.slice(0,7),x.v])); let best={L:0,c:0};
-  for(let L=0;L<=24;L++){const xs=[],ys=[];dm.forEach((x,i)=>{const j=ks.indexOf(x.k);const tk=ks[j+L];if(tk&&hm.has(tk)){xs.push(x.v);ys.push(hm.get(tk));}});const c=corr(xs,ys);if(c!=null&&Math.abs(c)>Math.abs(best.c))best={L,c};}
-  const trend = last.v>prev.v? '<span class="pill p-up">رشد قیمت در حال شتاب</span>' : '<span class="pill p-down">رشد قیمت در حال کند شدن</span>';
-  $("house").innerHTML=`
-    <div class="card"><div class="kv"><h3>قیمت مسکن (Case-Shiller ملی)</h3>${trend}</div>
-      <div class="kv"><span>رشد سالانه</span>${pct(last.v)}</div><div class="kv"><span>سه ماه قبل</span>${pct(prev.v)}</div>
-      <div class="kv"><span>آخرین داده</span><span class="num">${last.d.slice(0,7)}</span></div></div>
-    <div class="card"><h3>نرخ وام مسکن ۳۰ ساله</h3>
-      <div class="kv"><span>آخرین ماه</span><span class="num">${ml.v.toFixed(2)}%</span></div>
-      <div class="kv"><span>تغییر ۱۲ ماهه</span><span class="num ${ml.v-m12.v>0?"down":"up"}">${(ml.v-m12.v>0?"+":"")+(ml.v-m12.v).toFixed(2)}</span></div>
-      <div class="sub">بیشترین اثر تغییر نرخ وام بر رشد قیمت مسکن حدود <strong class="num">${best.L}</strong> ماه بعد دیده می‌شود (همبستگی <span class="num">${best.c.toFixed(2)}</span>).</div></div>
-    <div class="card"><h3>شروع ساخت مسکن</h3>${sy?`<div class="kv"><span>آخرین ماه (هزار واحد سالانه)</span>${fmt(st[st.length-1].v,0)}</div><div class="kv"><span>نسبت به سال قبل</span>${pct(sy[sy.length-1].v)}</div><div class="kv"><span>آخرین داده</span><span class="num">${st[st.length-1].d.slice(0,7)}</span></div><div class="sub">شاخص پیشرو برای عرضه آینده و چرخه ساخت‌وساز.</div>`:'<div class="skel">داده نرسید</div>'}</div>`;
-  // dual chart
-  const W=820,H=240,pl=40,pr=40,pt=12,pb=24; const from=hy.findIndex(x=>x.d>="2010-01");const a=hy.slice(from);
-  const mo=a.map(x=>mm.get(x.d.slice(0,7))??null);
-  const lo1=Math.min(...a.map(x=>x.v)),hi1=Math.max(...a.map(x=>x.v)); const mv=mo.filter(v=>v!=null);const lo2=Math.min(...mv),hi2=Math.max(...mv);
-  const X=i=>pl+(W-pl-pr)*i/(a.length-1),Y1=v=>pt+(H-pt-pb)*(1-(v-lo1)/(hi1-lo1)),Y2=v=>pt+(H-pt-pb)*(1-(v-lo2)/(hi2-lo2));
-  let g=`<line x1="${pl}" x2="${W-pr}" y1="${Y1(0)}" y2="${Y1(0)}" stroke="var(--line)"/>`;
-  [lo1,0,hi1].forEach(v=>g+=`<text x="${pl-4}" y="${Y1(v)+4}" font-size="11" text-anchor="end" fill="var(--gold)" font-family="IBM Plex Mono,monospace">${v.toFixed(0)}%</text>`);
-  [lo2,hi2].forEach(v=>g+=`<text x="${W-pr+4}" y="${Y2(v)+4}" font-size="11" fill="var(--ma2)" font-family="IBM Plex Mono,monospace">${v.toFixed(1)}%</text>`);
-  [0,Math.floor(a.length/2),a.length-1].forEach(i=>g+=`<text x="${X(i)}" y="${H-6}" font-size="11" fill="var(--muted)" text-anchor="${i===0?"start":i===a.length-1?"end":"middle"}" font-family="IBM Plex Mono,monospace">${a[i].d.slice(0,7)}</text>`);
-  g+=`<path d="${a.map((x,i)=>(i?"L":"M")+X(i).toFixed(1)+","+Y1(x.v).toFixed(1)).join("")}" fill="none" stroke="var(--gold)" stroke-width="1.8"/>`;
-  let p="",on=false;mo.forEach((v,i)=>{if(v==null){on=false;return;}p+=(on?"L":"M")+X(i).toFixed(1)+","+Y2(v).toFixed(1);on=true;});
-  g+=`<path d="${p}" fill="none" stroke="var(--ma2)" stroke-width="1.5"/>`;
-  $("hchart").className="fade"; $("hchart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" dir="ltr" role="img" aria-label="رشد قیمت مسکن و نرخ وام">${g}</svg>`;
-}
-
-function render(){ try{rebuild();renderSummary();renderSignals();renderCycle();renderMacro();renderDetail();renderCorr();renderLeadLag();renderSeason();renderRatios();renderHouse();}catch(e){console.error(e);} }
+function render(){ try{rebuild();renderSummary();renderSignals();renderCycle();renderMacro();renderDetail();renderCorr();renderLeadLag();renderSeason();renderRatios();}catch(e){console.error(e);} }
 
 render();
 async function loadStatic(){
@@ -838,14 +796,14 @@ async function loadStatic(){
     for(const a of ASSETS){ const x=j.assets&&j.assets[a.id]; if(!x){ S.errs["daily:"+a.id]="بدون داده"; continue; }
       const h=[]; for(let i=0;i+1<x.hist.length;i+=2) h.push({d:dayStr(x.hist[i]),c:x.hist[i+1]}); S.hist[a.id]=h;
       S.daily[a.id]=x.daily.map(b=>({d:b[0],o:b[3],h:b[1],l:b[2],c:b[3]})); if(a.id==="irr") S.bonbast=x.bonbast||null; delete S.errs["daily:"+a.id]; }
-    for(const name of ["house","macro"]) for(const k of FREDKEYS[name]){ const o=j.fred&&j.fred[k]; if(o) { S[name][k]=o.map(v=>({d:v[0],v:v[1]})); delete S.errs[name+":"+k]; } else S.errs[name+":"+k]="بدون داده"; }
+    for(const name of ["macro"]) for(const k of FREDKEYS[name]){ const o=j.fred&&j.fred[k]; if(o) { S[name][k]=o.map(v=>({d:v[0],v:v[1]})); delete S.errs[name+":"+k]; } else S.errs[name+":"+k]="بدون داده"; }
     renderLedger(j.ledger);
     memo.clear(); planMemo.clear(); fwdMemo.clear(); lagMemo.clear();
     S.stamps.daily=j.stamp*1000; $("notice").hidden=true;
   }catch(e){ showNotice("<strong>فایل داده خوانده نشد.</strong><div>چند دقیقه بعد «تازه‌سازی داده» را بزنید. ("+esc(e.message)+")</div>", true); }
   render(); stamp();
 }
-wireRefresh(ASSETS,()=>{renderSummary();renderDetail()});
+wireRefresh(ASSETS.filter(a=>a.id!=="tse"),()=>{renderSummary();renderDetail()});
 loadStatic(); setInterval(stamp,60000); setInterval(()=>{if(!$("refresh").disabled)loadStatic()},15*60000);
 // test hook for local checks only
 window.__mkt={S,analyze,render,bars};
