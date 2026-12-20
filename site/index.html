@@ -214,7 +214,7 @@ svg{direction:ltr}
   <div class="foot">
     <div>منبع: Yahoo Finance (قیمت‌ها) و FRED بانک فدرال رزرو سنت‌لوئیس (نرخ بهره و تورم)، که مستقیم و رایگان خوانده می‌شوند. همه داده‌ها هر ساعت یک بار به‌طور خودکار تازه می‌شوند.</div>
     <div>دلار آزاد ایران: نرخ بازار آزاد تهران به تومان (هر تومان ۱۰ ریال)، برگرفته از TGJU از طریق فایل‌های عمومی iran-market؛ قیمت لحظه‌ای هر ۳۰ دقیقه و تاریخچه روزانه از سال ۲۰۱۱. زیر نام بازار، آخرین نرخ فروش بن‌بست هم برای مقایسه آمده است (آرشیو عمومی بن‌بست حدود یک روز عقب‌تر است). نرخ رسمی بانک مرکزی نیست.</div>
-    <div>بورس ایران: شاخص کل بورس تهران (TEDPIX) به واحد، روزانه از سال ۲۰۰۸؛ آرشیو از مجموعه‌داده عمومی فرمانا و سال‌های اخیر از priceto.day. سایت رسمی بورس تهران به سرورهای خارج از ایران پاسخ نمی‌دهد، پس این شاخص ممکن است چند روز عقب باشد و تاریخ آخرین داده کنار آن نوشته می‌شود.</div>
+    <div>بورس ایران: شاخص کل بورس تهران (TEDPIX) به واحد، روزانه از سال ۲۰۰۸؛ آرشیو از مجموعه‌داده عمومی فرمانا و سال‌های اخیر از priceto.day. سایت رسمی بورس تهران (TSETMC) به سرور به‌روزرسانی این صفحه پاسخ نمی‌دهد؛ برای همین هر بار که صفحه باز می‌شود، مرورگر شما مستقیم از همان سایت آخرین مقادیر را می‌گیرد. اگر از شبکه شما هم در دسترس نباشد، شاخص عقب می‌ماند و تاریخ آخرین داده کنار نام آن نوشته می‌شود.</div>
     <div>کف و سقف‌ها از نقاط چرخش واقعی قیمت (سقف و کف‌های محلی) و خوشه‌بندی آن‌ها به‌دست آمده‌اند و عدد کنار هر سطح تعداد دفعات واکنش قیمت به آن است. این صفحه ابزار تحلیل است و توصیه خرید یا فروش نیست.</div>
   </div>
 </div>
@@ -801,7 +801,26 @@ async function loadStatic(){
     memo.clear(); planMemo.clear(); fwdMemo.clear(); lagMemo.clear();
     S.stamps.daily=j.stamp*1000; $("notice").hidden=true;
   }catch(e){ showNotice("<strong>فایل داده خوانده نشد.</strong><div>چند دقیقه بعد «تازه‌سازی داده» را بزنید. ("+esc(e.message)+")</div>", true); }
-  render(); stamp();
+  render(); stamp(); topUpTse();
+}
+// Tehran index, straight from the exchange (TSETMC) in the visitor's browser: the hourly job cannot reach that site.
+// The answer is used only if it agrees with the series already on the page for the days both have.
+async function topUpTse(){
+  if(!S.hist.tse) return;
+  try{
+    const r=await fetch("https://cdn.tsetmc.com/api/Index/GetIndexB2History/32097828799138957",{credentials:"omit",signal:AbortSignal.timeout(15000)});
+    if(!r.ok) return; const j=await r.json(); const m=new Map();
+    for(const x of (j.indexB2||[])){ const e=String(x.dEven||""), c=+x.xNivInuClMresIbs; if(e.length!==8||!(c>0)) continue;
+      const d=e.slice(0,4)+"-"+e.slice(4,6)+"-"+e.slice(6), h=+x.xNivInuPhMresIbs, l=+x.xNivInuPbMresIbs;
+      m.set(d,{d,o:c,h:h>=c?h:c,l:l>0&&l<=c?l:c,c}); }
+    const have=new Map(S.hist.tse.slice(-500).map(x=>[x.d,x.c])); let same=0, n=0;
+    for(const [d,c] of have){ const y=m.get(d); if(y){ n++; if(Math.abs(y.c/c-1)<0.003) same++; } }
+    if(m.size<1000||n<100||same/n<0.9) return;
+    const arr=[...m.values()].sort((x,y)=>x.d<y.d?-1:1);
+    if(arr[arr.length-1].d<=S.daily.tse[S.daily.tse.length-1].d) return;
+    S.hist.tse=arr.map(x=>({d:x.d,c:x.c})); S.daily.tse=arr.slice(-270); S.tseLive=true;
+    memo.clear(); planMemo.clear(); fwdMemo.clear(); lagMemo.clear(); render();
+  }catch(e){ /* unreachable from this network: the stored series and its date note stay */ }
 }
 wireRefresh(ASSETS.filter(a=>a.id!=="tse"),()=>{renderSummary();renderDetail()});
 loadStatic(); setInterval(stamp,60000); setInterval(()=>{if(!$("refresh").disabled)loadStatic()},15*60000);
