@@ -1,0 +1,20 @@
+name: probe sources
+on:
+  push:
+    paths: [".github/workflows/probe.yml"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for u in \
+            "https://cdn.tsetmc.com/api/Index/GetIndexB2History/32097828799138957" \
+            "https://cdn.tsetmc.com/api/Index/GetIndexB1LastDay/32097828799138957" \
+            "https://api.priceto.day/v1/latest/points/tedpix" \
+            "https://api.priceto.day/v1/history/points/tedpix" \
+            "https://api.priceto.day/v1/ohlc/points/tedpix" \
+            "https://datasets-server.huggingface.co/rows?dataset=Farmaanaa/iran_tedpix_stock_index_daily&config=mart&split=train&offset=4200&length=100"; do
+            echo "=== $u"
+            curl -sS -m 40 -A "markets-dashboard (github actions)" -o out.txt -w "status %{http_code} bytes %{size_download}\n" "$u" || true
+            head -c 700 out.txt; echo; echo "..."; tail -c 500 out.txt; echo
+          done
